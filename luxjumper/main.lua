@@ -1,28 +1,56 @@
 function love.load()
   ground = 500
-  baseHeight = 50
-  height = 50
-  width = 50
-  yAnchor = ground - height
-  xAnchor = 50
-  velocity = -20
+  character = {
+    baseHeight = 50,
+    height = 50,
+    width = 50,
+    yAnchor = ground - 50,
+    xAnchor = 50,
+    velocity = -20,
+  }
+  g = 100
+  speed = 500
   acceleration = 0.5
-  onGround = true
   windowWidth = 750
   fruits = {"apple", "banana"}
   table.insert(fruits, "pear")
 end
 
+function fall(dt)
+  character.yAnchor = character.yAnchor + character.velocity
+  character.velocity = character.velocity + (acceleration * dt * g)
+end
+
+function jump()
+  character.yAnchor = character.yAnchor - 1
+  character.velocity = -20
+end
+
+function move(dt, direction, max)
+  if direction == "left" then
+    scale = -1
+  else
+    scale = 1
+  end
+
+  dist = dt * speed * scale
+  if (character.xAnchor + dist) * scale < max then
+    character.xAnchor = character.xAnchor + dist
+  else
+    character.xAnchor = max
+  end
+end
+
 function love.update(dt)
   -- don't sink below ground
-  if yAnchor > (ground - baseHeight) then
-    yAnchor = ground - baseHeight
+  if character.yAnchor > (ground - character.baseHeight) then
+    character.yAnchor = ground - character.baseHeight
   end
 
   -- box is on ground
-  if yAnchor >= (ground - baseHeight) then
+  if character.yAnchor >= (ground - character.baseHeight) then
     print('on ground')
-    velocity = 0
+    character.velocity = 0
     onGround = true
   else
     print('not on ground')
@@ -31,60 +59,63 @@ function love.update(dt)
 
   -- fall
   if not onGround then
-    yAnchor = yAnchor + velocity
-    velocity = velocity + (acceleration * dt * 100)
+    fall(dt)
   end
 
   -- jump
-  if (love.keyboard.isDown("up") or love.keyboard.isDown("space")) and onGround then
-    print('button pressed')
-    yAnchor = yAnchor - 1
-    velocity = -20
+  if (
+    love.keyboard.isDown("up")or love.keyboard.isDown("space")
+  ) and onGround then
+    jump()
   end
 
   -- move left
   if love.keyboard.isDown("left") then
-    dist = 500 * dt
-    if (xAnchor - dist) > 0 then
-      xAnchor = xAnchor - dist
-    else
-      xAnchor = 0
-    end
+    move(dt, "left", 0)
   end
 
   -- move right
   if love.keyboard.isDown("right") then
-    dist = 500 * dt
-    if (xAnchor + dist) < windowWidth then
-      xAnchor = xAnchor + dist
-    else
-      xanchor = windowWidth
+    move(dt, "right", 750)
+  end
+
+  if character.velocity < 0 and character.height < 55 then
+    character.height = character.height + 1
+  elseif  character.velocity > 0 and character.height > 50 then
+    character.height = character.height - 1
+  end
+
+  if character.velocity > 0 and character.width < 55 then
+    character.width = character.width + 1
+  elseif  character.velocity < 0 and character.width > 50 then
+    character.width = character.width - 1
+  end
+
+  if character.velocity == 0 then
+    if character.height > 50 then
+      character.height = character.height - 1
+    end
+    if character.height < 50 then
+      character.height = character.height + 1
+    end
+    if character.width > 50 then
+      character.width = character.width - 1
+    end
+    if character.width < 50 then
+      character.width = character.width + 1
     end
   end
 
-  if velocity < 0 and height < 55 then
-    height = height + 1
-
-  elseif  velocity > 0 and height > 50 then
-    height = height - 1
-  end
-
-  if velocity > 0 and width < 55 then
-    width = width + 1
-  elseif  velocity < 0 and width > 50 then
-    width = width - 1
-  end
-
-  print('yAnchor: ' .. yAnchor .. ' | ground: ' .. ground .. ' | velocity: ' .. velocity .. ' | acceleration: ' .. acceleration)
+  print('character.yAnchor: ' .. character.yAnchor .. ' | ground: ' .. ground .. ' | character.velocity: ' .. character.velocity .. ' | acceleration: ' .. acceleration)
 end
 
 function love.draw()
   love.graphics.setLineWidth(20)
   love.graphics.setColor(255,255,255)
-  love.graphics.rectangle("fill", xAnchor, yAnchor, width, height)
+  love.graphics.rectangle("fill", character.xAnchor, character.yAnchor, character.width, character.height)
 
   love.graphics.setColor(0,255,0)
   love.graphics.rectangle("fill", 0, ground, 1000, 1000)
 
-  love.graphics.print(fruits[1])
+  love.graphics.print(fruits[#fruits])
 end
