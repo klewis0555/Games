@@ -1,6 +1,8 @@
-require "src.constants.colors"
+require "src.classes.button"
 require "src.classes.pip"
 require "src.classes.pip_shell"
+require "src.constants.colors"
+require "src.lib.utils"
 
 --[[ TODO
 - make a distance calculation function so to use for the following:
@@ -19,7 +21,7 @@ function love.load()
   time_since_pause = 0
   -- /pause variables
 
-  -- print(love.math.colorFromBytes(252, 251, 222))
+  -- print(love.math.colorFromBytes(79, 74, 87))
 
   -- #pip variables
   pip_stacks = {}
@@ -32,6 +34,8 @@ function love.load()
     table.insert(guess_stacks, PipShell(140, i*50, 20, 'line'))
   end
 
+  guess_button = Button(60, 400, 40)
+
   selected_pip = 0
   is_clicked = false
   drag_color_index = nil
@@ -39,6 +43,13 @@ function love.load()
   return_speed = 50
   returning_pips = {}
   -- /pip variables
+
+  pattern = generate_pattern()
+  print(unpack(pattern))
+  last_guess = {}
+  bulls = nil
+  cows = nil
+  win = false
 end
 
 function pause_game()
@@ -82,6 +93,65 @@ function are_pips_intersecting(p1, p2)
   return min_d^2 <= dist_sq and dist_sq <= max_d^2
 end
 
+function generate_pattern()
+  pattern = {}
+  for i=1, #base_colors do
+    table.insert(pattern, love.math.random(1,5))
+  end
+
+  return pattern
+end
+
+function check_guess()
+  local pattern_copy = shallowCopy(pattern)
+  local guesses = {}
+  local bulls = 0
+  local cows = 0
+
+  for i=1, #base_colors do
+    guesses[i] = guess_stacks[i].color_index
+    last_guess[i] = guess_stacks[i].color_index
+  end
+
+  for i=1, #base_colors do
+    if pattern_copy[i] == guesses[i] then
+      bulls = bulls + 1
+      pattern_copy[i] = nil
+      guesses[i] = nil
+    end
+  end
+
+  for i=1, #base_colors do
+    if guesses[i] and contains(pattern_copy, guesses[i]) then
+      cows = cows + 1
+      pattern_copy[i] = nil
+      guesses[i] = nil
+    end
+  end
+
+  win = bulls == 5
+
+  return bulls, cows
+end
+
+function set_guess(shell, color_index)
+  shell.color_index = color_index
+  shell.color = base_colors[color_index]
+  shell.mode = 'fill'
+end
+
+function clear_guess(shell)
+  shell.color_index = 0
+  shell.color = CRELLOW
+  shell.mode = 'line'
+end
+
+function clear_guesses()
+  for i, shell in ipairs(guess_stacks) do
+    clear_guess(shell)
+  end
+end
+
 function love.keypressed(key, scancode, isrepeat)
   if key == "escape" then
     love.event.quit()
@@ -92,12 +162,13 @@ function love.mousepressed(x, y, button, istouch, presses)
   if selected_pip ~= 0 then
     is_clicked = true
     drag_color_index = selected_pip
+  elseif guess_button:isMouseHovering() then
+    bulls, cows = check_guess()
+    clear_guesses()
   else
     for i, shell in ipairs(guess_stacks) do
       if shell:isMouseHovering() and shell.color_index ~= 0 then
-        shell.color_index = 0
-        shell.color = CRELLOW
-        shell.mode = 'line'
+        clear_guess(shell)
         break
       end
     end
@@ -106,21 +177,31 @@ end
 
 function love.mousereleased(x, y, button, istouch, presses)
   if drag_color_index then
-    local returning_pip = Pip(drag_color_index, love.mouse.getX(), love.mouse.getY(), 20)
-    intersected_pip_index = nil
-
-    for i,v in ipairs(guess_stacks) do
-      if are_pips_intersecting(guess_stacks[i], returning_pip) then
-        intersected_pip_index = i
-        break
+    if pip_stacks[drag_color_index]:isMouseHovering() then
+      for i, shell in ipairs(guess_stacks) do
+        if shell.color_index == 0 then
+          set_guess(shell, drag_color_index)
+          break
+        end
       end
-    end
-    if intersected_pip_index then
-      guess_stacks[intersected_pip_index].color_index = drag_color_index
-      guess_stacks[intersected_pip_index].color = base_colors[drag_color_index]
-      guess_stacks[intersected_pip_index].mode = 'fill'
     else
-      table.insert(returning_pips, returning_pip)
+      local returning_pip = Pip(drag_color_index, love.mouse.getX(), love.mouse.getY(), 20)
+      intersected_pip_index = nil
+
+      for i,v in ipairs(guess_stacks) do
+        if are_pips_intersecting(guess_stacks[i], returning_pip) then
+          intersected_pip_index = i
+          break
+        end
+      end
+      if intersected_pip_index then
+        set_guess(guess_stacks[intersected_pip_index], drag_color_index)
+        -- guess_stacks[intersected_pip_index].color_index = drag_color_index
+        -- guess_stacks[intersected_pip_index].color = base_colors[drag_color_index]
+        -- guess_stacks[intersected_pip_index].mode = 'fill'
+      else
+        table.insert(returning_pips, returning_pip)
+      end
     end
   end
   is_clicked = false
@@ -138,6 +219,21 @@ function love.update(dt)
         pip.highlighted = false
       end
     end
+
+    -- guess button logic
+    if guess_button:isMouseHovering() then
+      guess_button.highlighted = true
+    else
+      guess_button.highlighted = false
+    end
+
+    guess_ready = true
+    for i, shell in ipairs(guess_stacks) do
+      if shell.color_index == 0 then
+        guess_ready = false
+      end
+    end
+    guess_button.enabled = guess_ready
 
     -- return pips to stack
     for i, pip in ipairs(returning_pips) do
@@ -161,18 +257,34 @@ function love.draw()
     pip:draw()
   end
 
-  for i, pip in ipairs(guess_stacks) do
-    pip:draw()
+  for i, shell in ipairs(guess_stacks) do
+    shell:draw()
   end
 
   for i, pip in ipairs(returning_pips) do
     pip:draw()
   end
 
+  for i, index in ipairs(last_guess) do
+    love.graphics.setColor(base_colors[index])
+    love.graphics.circle('fill', 240, i*25 + 25, 10)
+  end
+
+  guess_button:draw()
+
   if is_clicked then
     if drag_color_index then
       local cursor_pip = Pip(drag_color_index, love.mouse.getX(), love.mouse.getY(), 20)
       cursor_pip:draw()
+    end
+  end
+
+  if bulls and cows then
+    love.graphics.setColor(CRELLOW)
+    if win then
+      love.graphics.print("WIIIINNNNNN")
+    else
+      love.graphics.print(bulls.." bulls and "..cows.." cows")
     end
   end
 end
